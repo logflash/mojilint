@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mojilint</title>
+    <script>
+      const system = matchMedia('(prefers-color-scheme: dark)')
+      function theme() {
+        let saved
+        try {
+          saved = localStorage.getItem('mojilint:theme')
+        } catch {}
+        document.documentElement.dataset.theme =
+          history.state?.incoming || saved || (system.matches ? 'dark' : 'light')
+      }
+      if (['#theme=dark', '#theme=light'].includes(location.hash)) {
+        history.replaceState(
+          { incoming: location.hash.slice(7) },
+          '',
+          location.pathname + location.search,
+        )
+      }
+      theme()
+    </script>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <aside class="project">
+        <div class="identity">
+          <img width="76" height="76" src="/mark.svg" alt="" />
+          <a class="identity-link" href="/"
+            ><span class="eyebrow">Mojilint</span>
+            <p>@logflash</p></a
+          >
+        </div>
+        <nav>
+          <a href="https://github.com/logflash/mojilint" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://www.npmjs.com/package/mojilint" target="_blank" rel="noreferrer">npm</a>
+        </nav>
+        <div class="side-footer">
+          <footer><small>© 2026 Ian Henriques</small></footer>
+          <button class="theme-toggle" aria-label="Toggle theme">
+            <span class="sun">☀</span><span class="moon">☾</span>
+          </button>
+        </div>
+      </aside>
+      <main>
+        <div class="demo-header">
+          <div class="modes">
+            <button id="check">Check</button>
+            <button id="diff">Diff</button>
+            <button id="apply">Apply</button>
+          </div>
+        </div>
+        <h1>Catch <em>untranslated text</em> before it ships.</h1>
+        <section>
+          <div class="bar"><code id="file"></code><code id="step"></code></div>
+          <div class="stack" id="editors" dir="ltr"></div>
+          <div class="stack terminal" aria-live="polite"></div>
+          <div class="bar result">
+            <button id="previous">Back</button>
+            <button id="action"></button>
+          </div>
+        </section>
+        <details>
+          <summary>mojilint.json</summary>
+          <pre id="config"></pre>
+        </details>
+        <button id="install" aria-label="Copy command" data-copied="Copied!">
+          <code>npm i -D mojilint</code>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <rect x="5" y="5" width="9" height="9" rx="1" />
+            <path d="M10 3V2H2v8h1" />
+          </svg>
+        </button>
+      </main>
+      <footer><small>© 2026 Ian Henriques</small></footer>
+    </div>
+    <script type="application/json" id="data">
+      {{data}}
+    </script>
+    <script src="/demo.js"></script>
+  </body>
+</html>

@@ -28,6 +28,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "site:build": "tsc -p tsconfig.json && node demo/build.mjs",
+    "site:dev": "tsc -p tsconfig.json && node demo/server.mjs",
     "prepack": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.json && tsc -p example && node --test test/check.test.js test/typed.test.js test/apply.test.js",
     "example": "tsc -p tsconfig.json && node dist/cli.js check example/mojilint.json"

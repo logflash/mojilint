@@ -1,0 +1,7 @@
+{
+  "translators": ["./messages.ts#translate"],
+  "catalogs": {
+    "source": "en.json",
+    "translations": ["es.json", "ja.json"]
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <defs>
+    <linearGradient id="lavender" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a681ff"/>
+      <stop offset="50%" stop-color="#c1a7ff"/>
+      <stop offset="100%" stop-color="#dccdff"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(150 150) scale(3.69907) translate(-40 -43)">
+    <path fill="url(#lavender)" d="M5 51V17Q5 15 7 15H13Q15 15 15 17V21C18 16 23 13 29 13C35 13 40 16 43 22C46 16 52 13 58 13C69 13 75 20 75 32V51Q75 53 73 53H66Q64 53 64 51V33C64 26 61 23 56 23C50 23 46 28 46 35V51Q46 53 44 53H37Q35 53 35 51V33C35 26 32 23 27 23C21 23 16 28 16 35V51Q16 53 14 53H7Q5 53 5 51Z"/>
+    <path fill="none" stroke="#d4af37" stroke-linecap="round" stroke-width="6" d="M7 66q8.25-8 16.5 0t16.5 0 16.5 0 16.5 0"/>
+  </g>
+</svg>
