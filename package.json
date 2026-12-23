@@ -1,6 +1,6 @@
 {
   "name": "mojilint",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Check where user-facing text comes from in TypeScript and JSX.",
   "homepage": "https://github.com/logflash/mojilint#readme",
   "bugs": {
