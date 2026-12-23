@@ -8,6 +8,14 @@ export { collectMdx, type MdxNode, type MdxPolicy } from './mdx.js'
 export { catalogCharacters, missingCharacters } from './characters.js'
 import type { Plugin } from './plugin.js'
 import { diffFiles, type DiffOptions } from './diff.js'
+import { applyFiles, type ApplyOptions, type TranslationPatch } from './apply.js'
+export {
+  createPatch,
+  applyFiles,
+  type ApplyOptions,
+  type TranslationPatch,
+  type Edit,
+} from './apply.js'
 export {
   diff,
   diffFiles,
@@ -148,19 +156,34 @@ function settings(input: string | Config, cwd: string) {
   return { root, config }
 }
 
-export function diffProject(
-  input: string | Config = 'mojilint.json',
-  options: DiffOptions = {},
-  cwd = process.cwd(),
-) {
+function catalogs(input: string | Config, cwd: string) {
   const { root, config } = settings(input, cwd)
   const providers = [
     config.catalogs,
     ...(config.plugins ?? []).map((p) => p.catalogs?.(root)),
   ].filter((p) => p !== undefined)
   if (providers.length !== 1 || !providers[0])
-    throw new Error('Diff requires exactly one catalog provider')
-  return diffFiles(providers[0], root, options)
+    throw new Error('Expected exactly one catalog provider')
+  return { root, files: providers[0] }
+}
+
+export function diffProject(
+  input: string | Config = 'mojilint.json',
+  options: DiffOptions = {},
+  cwd = process.cwd(),
+) {
+  const { root, files } = catalogs(input, cwd)
+  return diffFiles(files, root, options)
+}
+
+export function applyProject(
+  patch: TranslationPatch | string,
+  input: string | Config = 'mojilint.json',
+  options: ApplyOptions = {},
+  cwd = process.cwd(),
+) {
+  const { root, files } = catalogs(input, cwd)
+  return applyFiles(files, root, patch, options)
 }
 
 export function check(input: string | Config = 'mojilint.json', cwd = process.cwd()): Finding[] {

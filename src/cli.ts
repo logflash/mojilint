@@ -2,7 +2,8 @@
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { check, diffProject, type Change } from './index.js'
+import { writeFileSync } from 'node:fs'
+import { applyProject, check, createPatch, diffProject, type Change } from './index.js'
 
 function describe(change: Change) {
   const lines = [change.status + ' ' + change.key]
@@ -27,12 +28,12 @@ function describe(change: Change) {
 async function main() {
   const [command, ...args] = process.argv.slice(2)
   const usage =
-    'Usage: mojilint check [config]\n       mojilint diff [config] [--base file] [--source file | --snapshot file] [--key id] [--locale code] [--json]'
+    'Usage: mojilint check [config]\n       mojilint diff [config] [--base file] [--source file | --snapshot file] [--key id] [--locale code] [--json] [--patch file]\n       mojilint apply <patch> [config] [--source file | --snapshot file] [--dry-run] [--json]'
   if (command === '--help') {
     console.log(usage)
     return
   }
-  if (command !== 'check' && command !== 'diff') throw new Error(usage)
+  if (command !== 'check' && command !== 'diff' && command !== 'apply') throw new Error(usage)
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -43,15 +44,58 @@ async function main() {
       key: { type: 'string' },
       locale: { type: 'string' },
       json: { type: 'boolean' },
+      patch: { type: 'string' },
+      'dry-run': { type: 'boolean' },
     },
   })
-  if (positionals.length > 1 || (command === 'check' && Object.keys(values).length))
+  const patch = command === 'apply' ? positionals.shift() : undefined
+  if (
+    positionals.length > 1 ||
+    (command === 'check' && Object.keys(values).length) ||
+    (command === 'apply' &&
+      (!patch || values.base || values.locale || values.key || values.patch)) ||
+    (command !== 'apply' && values['dry-run']) ||
+    (values.patch && values.locale)
+  )
     throw new Error(usage)
   const path = resolve(positionals[0] ?? 'mojilint.json')
   const input = /\.[cm]?[jt]s$/.test(path) ? (await import(pathToFileURL(path).href)).default : path
   if (!input) throw new Error('Expected a default export from ' + path)
+  if (patch) {
+    const dryRun = values['dry-run']
+    const edits = applyProject(
+      patch,
+      input,
+      { source: values.source, snapshot: values.snapshot, dryRun },
+      dirname(path),
+    )
+    if (values.json) console.log(JSON.stringify(edits, null, 2))
+    else {
+      for (const e of edits)
+        console.log(
+          [
+            e.action,
+            e.locale,
+            e.key,
+            ...('before' in e ? [JSON.stringify(e.before)] : []),
+            ...('after' in e ? [JSON.stringify(e.after)] : []),
+          ].join(' '),
+        )
+      const count = edits.length + (edits.length === 1 ? ' edit' : ' edits')
+      console.log(dryRun ? 'Dry run, ' + count + '. No files written.' : 'Applied ' + count + '.')
+    }
+    return
+  }
   if (command === 'diff') {
     const changes = diffProject(input, values, dirname(path))
+    if (values.patch) {
+      const template = JSON.stringify(createPatch(changes), null, 2)
+      if (values.patch === '-') {
+        console.log(template)
+        return
+      }
+      writeFileSync(values.patch, template + '\n', { flag: 'wx' })
+    }
     console.log(
       values.json
         ? JSON.stringify(changes, null, 2)

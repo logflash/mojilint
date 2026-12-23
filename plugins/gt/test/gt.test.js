@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { check, defineConfig, diffProject } from 'mojilint'
+import { applyProject, check, defineConfig, diffProject } from 'mojilint'
 import gt from '../dist/index.js'
 
 test('diff discovers GT catalogs and preserves removed translations without guessing hash pairs', (t) => {
@@ -161,6 +161,27 @@ test('checks ICU variables and JSX structure while accepting locale-specific plu
   ])
   assert.ok(issues.every((i) => i.file === 'ja.json'))
   assert.deepEqual(run({ config: false }), [])
+})
+
+test('apply checks ICU and JSX structure before writing any translations', (t) => {
+  const { root, put, run } = project(t)
+  const plural = (key) => [[key, 'plural', { other: [0, ' results'] }]]
+  const spans = (key) => [{ t: 'span', i: 1, c: [{ i: 2, v: 'v', k: key }, ' items'] }]
+  put('en.json', { total: plural('count'), who: spans('name') })
+  put('ja.json', {})
+  const apply = (total, who) =>
+    applyProject(
+      { translations: { total: { ja: total }, who: { ja: who } } },
+      { plugins: [gt()] },
+      {},
+      root,
+    )
+  assert.throws(() => apply(plural('n'), spans('name')), /placeholders/)
+  assert.throws(() => apply(plural('count'), spans('other')), /placeholders/)
+  assert.throws(() => apply([['count', 'plural', {}]], spans('name')))
+  assert.equal(run().length, 2)
+  assert.equal(apply(plural('count'), spans('name')).length, 2)
+  assert.deepEqual(run(), [])
 })
 
 test('loads a plugin from a CLI config relative to its own directory', (t) => {

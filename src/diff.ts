@@ -20,6 +20,10 @@ export interface CatalogFiles {
   translations: string[] | Record<string, string>
   /** Convert an arbitrary file format into stable message keys. */
   decode?: (text: string, path: string) => Catalog
+  /** Encode updated catalogs when decode uses a custom format. */
+  encode?: (catalog: Catalog, original: string, path: string) => string
+  /** Throw if a proposed translation does not match its source. */
+  validateTranslation?: (source: unknown, translation: unknown) => void
 }
 export interface Change {
   key: string
@@ -31,7 +35,7 @@ export interface Change {
   missing: string[]
 }
 
-function blank(value: unknown) {
+export function blank(value: unknown) {
   return value == null || (typeof value === 'string' && !value.trim())
 }
 
@@ -88,24 +92,32 @@ export interface DiffOptions {
   locale?: string
 }
 
-export function diffFiles(files: CatalogFiles, root: string, options: DiffOptions = {}): Change[] {
-  function load(path: string): Catalog {
-    const text = readFileSync(path === '-' ? 0 : path, 'utf8').replace(/^\uFEFF/, '')
-    const value = files.decode ? files.decode(text, path) : JSON.parse(text)
-    if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw new Error('Expected a catalog object in ' + path)
-    return value
-  }
-  const targets = new Map<string, Catalog>()
+export function decodeCatalog(files: CatalogFiles, raw: string, path: string): Catalog {
+  const text = raw.replace(/^\uFEFF/, '')
+  const value = files.decode ? files.decode(text, path) : JSON.parse(text)
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Expected a catalog object in ' + path)
+  return value
+}
+export function targetPaths(files: CatalogFiles, root: string, only?: string) {
+  const targets = new Map<string, string>()
   const entries = Array.isArray(files.translations)
     ? files.translations.map((path) => [basename(path, extname(path)), path] as const)
     : Object.entries(files.translations)
   for (const [locale, path] of entries) {
-    if (options.locale && locale !== options.locale) continue
+    if (only && locale !== only) continue
     if (targets.has(locale)) throw new Error('Duplicate translation filename: ' + locale)
-    targets.set(locale, load(resolve(root, path)))
+    targets.set(locale, resolve(root, path))
   }
   if (!targets.size) throw new Error('No matching translation catalogs')
+  return targets
+}
+
+function load(files: CatalogFiles, path: string) {
+  return decodeCatalog(files, readFileSync(path === '-' ? 0 : path, 'utf8'), path)
+}
+
+export function readSource(files: CatalogFiles, root: string, options: DiffOptions) {
   if (options.source && options.snapshot) throw new Error('Use either --source or --snapshot')
   if ((options.source ?? options.snapshot) === '-' && options.base === '-')
     throw new Error('Only one catalog can use stdin')
@@ -142,9 +154,23 @@ export function diffFiles(files: CatalogFiles, root: string, options: DiffOption
     }
     source = snapshot.messages
     contexts = snapshot.contexts
-  } else source = load(options.source ?? resolve(root, files.source))
-  return diff(source, Object.fromEntries(targets), options.base ? load(options.base) : undefined, {
-    contexts,
-    key: options.key,
-  })
+  } else source = load(files, options.source ?? resolve(root, files.source))
+  return { source, contexts }
+}
+
+export function diffFiles(files: CatalogFiles, root: string, options: DiffOptions = {}): Change[] {
+  const targets = [...targetPaths(files, root, options.locale)].map(([locale, path]) => [
+    locale,
+    load(files, path),
+  ])
+  const { source, contexts } = readSource(files, root, options)
+  return diff(
+    source,
+    Object.fromEntries(targets),
+    options.base ? load(files, options.base) : undefined,
+    {
+      contexts,
+      key: options.key,
+    },
+  )
 }

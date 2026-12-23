@@ -110,6 +110,34 @@ An extractor can pass a snapshot file or pipe it through `--snapshot -`. Use `--
 
 Each key can have several locations. Optional hints include `heading`, `attribute`, `nearby` (an array of strings) and `snippet`. They help reviewers interpret the text without changing message identity. Use distinct message keys for distinct meanings.
 
+## Apply translations
+
+Generate a patch while reviewing the diff. Fill in the empty values in `edit.json`, preview it, then apply it.
+
+```sh
+mojilint diff --base previous-en.json --patch edit.json
+mojilint apply edit.json --dry-run
+mojilint apply edit.json
+mojilint check
+```
+
+The patch includes only the affected keys. Leave the generated `revision` and `remove` list intact. The revision covers the current source and existing translations for those keys. If one changes, regenerate the patch and review the conflict. Unrelated edits are preserved. A new hash and a retired hash are handled independently.
+
+Use `--key` to edit one message. `--patch` creates a new file and refuses to overwrite one. Use `--patch -` for just the template on stdout. Generate patches across all locales, then omit any locale you want to defer from a translation entry. Blank values are rejected. For a changed source under a stable key, review each translation and fill in the old wording if it still fits.
+
+For a custom config use `mojilint apply edit.json mojilint.config.mjs`. If you used `--source` or `--snapshot`, supply the same current source to apply. Mojilint only writes target catalogs. Refresh your saved source through your extractor. `--json` reports the edits and `--dry-run` validates them without writing.
+
+For small manual edits you can omit the revision when filling missing translations or deleting keys absent from the current source.
+
+```json
+{
+  "remove": ["oldKey"],
+  "translations": { "newKey": { "es": "Abrir", "ja": "開く" } }
+}
+```
+
+Call `createPatch(changes)` on the full result of `diffProject`, then `applyProject(patch, config, { dryRun: true })` with a patch object or filename. The default writer edits top-level JSON catalogs. Custom providers must pair `decode` with `encode(catalog, original, path)`. Structured messages require a provider with `validateTranslation(source, translation)` that throws on invalid values. All edits are validated before replacing any files. A failed replacement triggers rollback of previous replacements. Multi-file writes cannot guarantee recovery after a process crash.
+
 ## Content and fonts
 
 `collectMdx` takes a parsed MDX tree and a [content policy](src/mdx.ts). The host chooses the parser, component rules and message IDs. `catalogCharacters` collects normalized characters from nested string values. Pass the result and the code points from your font reader to `missingCharacters` to find gaps in coverage.

@@ -70,6 +70,10 @@ export function catalogFiles(root: string, config: string) {
     resolve(dirname(path), pattern.replaceAll('[locale]', locale))
   return {
     source: filename(defaultLocale),
+    validateTranslation(source: unknown, translation: unknown) {
+      if (signature(source) !== signature(translation))
+        throw new Error('Message structure or placeholders do not match')
+    },
     translations: Object.fromEntries(
       [...new Set<string>(locales)].filter((l) => l !== defaultLocale).map((l) => [l, filename(l)]),
     ),

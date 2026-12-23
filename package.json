@@ -29,13 +29,14 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepack": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && tsc -p example && node --test test/check.test.js test/typed.test.js",
+    "test": "tsc -p tsconfig.json && tsc -p example && node --test test/check.test.js test/typed.test.js test/apply.test.js",
     "example": "tsc -p tsconfig.json && node dist/cli.js check example/mojilint.json"
   },
   "dependencies": {
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@changesets/cli": "^2.29.7",
     "@types/node": "^22.20.1"
   },
   "engines": {
