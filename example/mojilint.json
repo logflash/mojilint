@@ -1,0 +1,6 @@
+{
+  "translators": ["./messages.ts#translate"],
+  "invariants": ["./messages.ts#brand"],
+  "dynamic": ["./messages.ts#displayName"],
+  "catalogs": { "source": "en.json", "translations": ["ja.json"] }
+}

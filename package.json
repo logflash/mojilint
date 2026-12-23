@@ -1,0 +1,45 @@
+{
+  "name": "mojilint",
+  "version": "0.1.0",
+  "description": "Check where user-facing text comes from in TypeScript and JSX.",
+  "homepage": "https://github.com/logflash/mojilint#readme",
+  "bugs": {
+    "url": "https://github.com/logflash/mojilint/issues"
+  },
+  "license": "MIT",
+  "author": "Ian Henriques",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/logflash/mojilint.git"
+  },
+  "bin": {
+    "mojilint": "./bin/mojilint.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && tsc -p example && node --test test/check.test.js test/typed.test.js",
+    "example": "tsc -p tsconfig.json && node dist/cli.js check example/mojilint.json"
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.34.5"
+}

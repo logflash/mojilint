@@ -1,0 +1,42 @@
+{
+  "name": "@mojilint/gt",
+  "version": "0.1.0",
+  "description": "General Translation v12 support for Mojilint",
+  "homepage": "https://github.com/logflash/mojilint/tree/main/plugins/gt#readme",
+  "bugs": {
+    "url": "https://github.com/logflash/mojilint/issues"
+  },
+  "license": "MIT",
+  "author": "Ian Henriques",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/logflash/mojilint.git",
+    "directory": "plugins/gt"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test test/gt.test.js"
+  },
+  "dependencies": {
+    "@generaltranslation/icu": "12.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "mojilint": "workspace:*",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "mojilint": "^0.1.0"
+  }
+}
