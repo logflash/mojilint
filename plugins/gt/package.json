@@ -1,6 +1,6 @@
 {
   "name": "@mojilint/gt",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "General Translation v12 support for Mojilint",
   "homepage": "https://github.com/logflash/mojilint/tree/main/plugins/gt#readme",
   "bugs": {
