@@ -110,6 +110,30 @@ An extractor can pass a snapshot file or pipe it through `--snapshot -`. Use `--
 
 Each key can have several locations. Optional hints include `heading`, `attribute`, `nearby` (an array of strings) and `snippet`. They help reviewers interpret the text without changing message identity. Use distinct message keys for distinct meanings.
 
+## Review wording
+
+Use `mojilint diff --memory` to see a close match from the previous source or the current catalogs. To enable this for every review and include relevant terminology, add this field to your config.
+
+```json
+{
+  "review": {
+    "memory": true,
+    "glossary": {
+      "Acme": { "invariant": true },
+      "Save": { "preferred": { "es": "Guardar" }, "guidance": "For saving edits" }
+    }
+  }
+}
+```
+
+Mojilint compares character pairs in plain strings and skips short or ambiguous matches. A removed key and its likely successor appear together when each is the other's best match. JSON retains both rows. Suggestions leave patch values empty and require no separate database.
+
+Use `--key` to narrow the output and patch while preserving the full diff's ranking. Glossary terms match within continuous Chinese, Japanese and Korean text. Latin terms retain word boundaries, so `MIT` matches in `MITの` and skips `submit`.
+
+Extractors can give each snapshot location a `role` such as `toolbar.save` and an optional `identity` describing the meaning used to generate its key. Memory pairs keys with the same explicit identity or two keys without identities. Conflicting identities suppress suggestions. Include locations for retired keys in the snapshot to preserve their explicit identities during review.
+
+Run `mojilint diff --snapshot snapshot.json --ambiguities` to list keys shared across roles, including unchanged messages. Split a key in the source only when its meanings require different translations.
+
 ## Apply translations
 
 Generate a patch while reviewing the diff. Fill in the empty values in `edit.json`, preview it, then apply it.

@@ -6,7 +6,41 @@ import { writeFileSync } from 'node:fs'
 import { applyProject, check, createPatch, diffProject, type Change } from './index.js'
 
 function describe(change: Change) {
-  const lines = [change.status + ' ' + change.key]
+  const prior = change.memory
+  const lines = [
+    prior?.kind === 'predecessor'
+      ? 'modified ' + prior.key + ' → ' + change.key
+      : change.status + ' ' + change.key,
+  ]
+  if (prior) {
+    lines.push(
+      '  ' +
+        (prior.kind === 'predecessor' ? 'previous' : 'reference ' + prior.key) +
+        ' (' +
+        prior.similarity +
+        '%) ' +
+        JSON.stringify(prior.source),
+    )
+    for (const [locale, text] of Object.entries(prior.translations))
+      lines.push('    ' + locale + ' ' + JSON.stringify(text))
+  }
+  if (change.roles) lines.push('  review shared wording: ' + change.roles.join(', '))
+  for (const [term, rule] of Object.entries(change.terms ?? {})) {
+    lines.push(
+      '  term ' +
+        JSON.stringify(term) +
+        ' ' +
+        [
+          rule.invariant ? 'keep unchanged' : '',
+          ...Object.entries(rule.preferred ?? {}).map(([l, t]) => l + ' ' + JSON.stringify(t)),
+          rule.guidance,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+    )
+  }
+  const identity = change.contexts?.find((c) => c.identity)?.identity
+  if (identity) lines.push('  context ' + JSON.stringify(identity))
   for (const context of change.contexts ?? []) {
     const location = context.file + (context.line ? ':' + context.line : '')
     const role = [context.component, context.attribute].filter(Boolean).join(' > ')
@@ -28,7 +62,7 @@ function describe(change: Change) {
 async function main() {
   const [command, ...args] = process.argv.slice(2)
   const usage =
-    'Usage: mojilint check [config]\n       mojilint diff [config] [--base file] [--source file | --snapshot file] [--key id] [--locale code] [--json] [--patch file]\n       mojilint apply <patch> [config] [--source file | --snapshot file] [--dry-run] [--json]'
+    'Usage: mojilint check [config]\n       mojilint diff [config] [--base file] [--source file | --snapshot file] [--key id] [--locale code] [--memory] [--ambiguities] [--json] [--patch file]\n       mojilint apply <patch> [config] [--source file | --snapshot file] [--dry-run] [--json]'
   if (command === '--help') {
     console.log(usage)
     return
@@ -45,6 +79,8 @@ async function main() {
       locale: { type: 'string' },
       json: { type: 'boolean' },
       patch: { type: 'string' },
+      memory: { type: 'boolean' },
+      ambiguities: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
     },
   })
@@ -53,9 +89,15 @@ async function main() {
     positionals.length > 1 ||
     (command === 'check' && Object.keys(values).length) ||
     (command === 'apply' &&
-      (!patch || values.base || values.locale || values.key || values.patch)) ||
+      (!patch ||
+        values.base ||
+        values.locale ||
+        values.key ||
+        values.patch ||
+        values.memory ||
+        values.ambiguities)) ||
     (command !== 'apply' && values['dry-run']) ||
-    (values.patch && values.locale)
+    (values.patch && (values.locale || values.ambiguities))
   )
     throw new Error(usage)
   const path = resolve(positionals[0] ?? 'mojilint.json')
@@ -96,10 +138,20 @@ async function main() {
       }
       writeFileSync(values.patch, template + '\n', { flag: 'wx' })
     }
+    const grouped = new Set(
+      changes.flatMap((c) => (c.memory?.kind === 'predecessor' ? [c.memory.key] : [])),
+    )
     console.log(
       values.json
         ? JSON.stringify(changes, null, 2)
-        : changes.map(describe).join('\n') || 'No translation changes.',
+        : changes
+            .filter((c) => !grouped.has(c.key))
+            .map((c) =>
+              values.ambiguities
+                ? c.key + ' ' + JSON.stringify(c.source) + ' · ' + c.roles?.join(', ')
+                : describe(c),
+            )
+            .join('\n') || (values.ambiguities ? 'No shared roles.' : 'No translation changes.'),
     )
     return
   }

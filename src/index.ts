@@ -7,6 +7,8 @@ export type { TypedPolicy } from './typed.js'
 export { collectMdx, type MdxNode, type MdxPolicy } from './mdx.js'
 export { catalogCharacters, missingCharacters } from './characters.js'
 import type { Plugin } from './plugin.js'
+import type { ReviewOptions } from './review.js'
+export type { ReviewOptions, Term, Glossary, Suggestion } from './review.js'
 import { diffFiles, type DiffOptions } from './diff.js'
 import { applyFiles, type ApplyOptions, type TranslationPatch } from './apply.js'
 export {
@@ -29,6 +31,7 @@ export {
 export type { Plugin, PluginContext, Hooks } from './plugin.js'
 
 export interface Config {
+  review?: ReviewOptions
   typed?: TypedPolicy
   extraFiles?: string[]
   exclude?: string[]
@@ -71,7 +74,16 @@ function validate(data: Config) {
   if (!data || typeof data !== 'object' || Array.isArray(data))
     throw new Error('Expected a configuration object')
   for (const [key, value] of Object.entries(data)) {
-    if (key === 'plugins') {
+    if (key === 'review') {
+      if (
+        !value ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        Object.keys(value).some((k) => !['glossary', 'memory'].includes(k)) ||
+        (value.memory !== undefined && typeof value.memory !== 'boolean')
+      )
+        throw new Error('Expected review.memory or review.glossary')
+    } else if (key === 'plugins') {
       if (!Array.isArray(value)) throw new Error('Expected a list of plugins')
     } else if (key === 'typed') {
       if (
@@ -164,7 +176,7 @@ function catalogs(input: string | Config, cwd: string) {
   ].filter((p) => p !== undefined)
   if (providers.length !== 1 || !providers[0])
     throw new Error('Expected exactly one catalog provider')
-  return { root, files: providers[0] }
+  return { root, files: providers[0], review: config.review }
 }
 
 export function diffProject(
@@ -172,8 +184,8 @@ export function diffProject(
   options: DiffOptions = {},
   cwd = process.cwd(),
 ) {
-  const { root, files } = catalogs(input, cwd)
-  return diffFiles(files, root, options)
+  const { root, files, review } = catalogs(input, cwd)
+  return diffFiles(files, root, { ...review, ...options })
 }
 
 export function applyProject(

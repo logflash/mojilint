@@ -5,7 +5,144 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { check, diff, diffProject } from '../dist/index.js'
+import { check, createPatch, diff, diffProject } from '../dist/index.js'
+
+test('memory pairs a unique predecessor without changing the patch', () => {
+  const source = { next: 'Start recording this page' }
+  const targets = { es: { old: 'Grabar' }, ja: { old: '記録' } }
+  const base = { old: 'Start recording' }
+  const changes = diff(source, targets, base, { memory: true })
+  assert.equal(changes.find((c) => c.key === 'next').memory.kind, 'predecessor')
+  assert.deepEqual(createPatch(changes), createPatch(diff(source, targets, base)))
+  const competing = diff({ ...source, other: 'Start recording that page' }, targets, base, {
+    memory: true,
+  })
+  assert.ok(competing.every((c) => !c.memory))
+})
+
+test('single-key CLI keeps the full ranking but only patches the requested key', (t) => {
+  const dir = fixture(t, '')
+  const write = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data))
+  write('base.json', { old: 'Start recording' })
+  write('ja.json', { old: '記録' })
+  write('en.json', { next: 'Start recording this page' })
+  const run = (...args) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL('../dist/cli.js', import.meta.url)),
+        'diff',
+        '--memory',
+        '--base',
+        'base.json',
+        ...args,
+      ],
+      { cwd: dir, encoding: 'utf8' },
+    )
+    assert.equal(result.status, 0, result.stderr)
+    return JSON.parse(result.stdout)
+  }
+  const full = run('--json')
+  const key = ['--key', 'next']
+  const selected = run(...key, '--json')
+  assert.deepEqual(
+    selected,
+    full.filter((c) => c.key === 'next'),
+  )
+  assert.equal(selected[0].memory.key, 'old')
+  const patch = run(...key, '--patch', '-')
+  assert.deepEqual(patch.remove, [])
+  assert.deepEqual(patch.translations, { next: { ja: '' } })
+  write('en.json', { next: 'Start recording this page', other: 'Start recording that page' })
+  assert.equal(run(...key, '--json')[0].memory, undefined)
+})
+
+test('explicit identities isolate suggestions before ranking, including unchanged references', () => {
+  const source = { next: 'Save document now', editor: 'Save document', other: 'Save document' }
+  const targets = { es: { editor: 'Guardar', other: 'Ahorrar' } }
+  const editor = [{ identity: 'edit' }]
+  const other = [{ identity: 'finance' }]
+  const match = (next, prior = editor) =>
+    diff(source, targets, undefined, {
+      key: 'next',
+      memory: true,
+      contexts: { next, editor: prior, other },
+    })[0].memory
+  assert.equal(match([...editor, { role: 'button' }]).key, 'editor')
+  assert.equal(match(other).key, 'other')
+  assert.equal(match([]), undefined)
+  assert.equal(match(editor, []), undefined)
+  assert.equal(match([...editor, ...other]), undefined)
+  assert.equal(match(editor, [...editor, ...other]), undefined)
+  const previous = { editor: source.editor }
+  const removed = (contexts) =>
+    diff({ next: source.next }, targets, previous, { key: 'next', memory: true, contexts })[0]
+      .memory
+  assert.equal(removed({ next: editor, editor }).kind, 'predecessor')
+  assert.equal(removed({ next: editor, editor: other }), undefined)
+  assert.equal(removed({ next: editor }), undefined)
+})
+
+test('glossary matches CJK terms in running text and protects Latin word boundaries', () => {
+  const glossary = Object.fromEntries(
+    ['設定', '保存', 'データ', 'を', '설정', 'MIT', 'GitHub', '設定UI'].map((t) => [
+      t,
+      { invariant: true },
+    ]),
+  )
+  const terms = (text) =>
+    Object.keys(diff({ a: text }, { es: {} }, undefined, { glossary })[0].terms ?? {})
+  assert.deepEqual(terms('この設定を保存します'), ['設定', '保存', 'を'])
+  assert.deepEqual(terms('请保存设置'), ['保存'])
+  assert.deepEqual(terms('설정을'), ['설정'])
+  assert.deepEqual(terms('データはGitHubに保存'), ['保存', 'データ', 'GitHub'])
+  assert.deepEqual(terms('設定UIでMITの'), ['設定', 'MIT', '設定UI'])
+  assert.deepEqual(terms('submit GitHubber 設定UIKit'), ['設定'])
+})
+
+test('live references only show missing locales and avoid ambiguous or short matches', () => {
+  const reference = (source) =>
+    diff(source, { es: { a: 'Uno', b: 'Dos' }, ja: { next: '記録', a: '一' } }, undefined, {
+      memory: true,
+    }).find((c) => c.key === 'next').memory
+  const pair = { a: 'Start recording', next: 'Start recording now' }
+  assert.deepEqual(reference(pair).translations, { es: 'Uno' })
+  assert.equal(reference(pair).kind, 'reference')
+  assert.equal(reference({ ...pair, b: pair.a }), undefined)
+  assert.equal(reference({ a: 'Run', next: 'run' }), undefined)
+  assert.equal(reference({ a: 'Record', next: 'Record' }), undefined)
+  assert.equal(reference({ a: { value: pair.a }, next: pair.next }), undefined)
+})
+
+test('glossary matches whole terms and role audit groups distinct declarations', () => {
+  const glossary = {
+    MIT: { invariant: true },
+    'C++': { guidance: 'Language' },
+    code: { preferred: { es: 'código', ja: 'コード' } },
+  }
+  const source = { a: 'Submit C++ CODE', b: 'MIT' }
+  const contexts = {
+    a: [{ role: 'verb' }, { role: 'noun' }],
+    b: [{ role: 'name' }, { role: 'name' }],
+  }
+  const changes = diff(source, { es: {} }, source, { glossary, contexts, ambiguities: true })
+  assert.equal(changes.length, 1)
+  assert.deepEqual(changes[0].roles, ['verb', 'noun'])
+  assert.deepEqual(
+    { ...changes[0].terms },
+    {
+      'C++': glossary['C++'],
+      code: { preferred: { es: 'código' } },
+    },
+  )
+  assert.throws(
+    () =>
+      diff(source, {}, source, {
+        glossary: { MIT: { invariant: true, preferred: { es: 'MIT' } } },
+      }),
+    /Invalid glossary/,
+  )
+})
 
 function fixture(t, source) {
   const dir = mkdtempSync(join(tmpdir(), 'mojilint-'))

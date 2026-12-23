@@ -1,10 +1,20 @@
 import { isDeepStrictEqual } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
+import {
+  annotate,
+  roles,
+  suggest,
+  type Glossary,
+  type Suggestion,
+  type ReviewOptions,
+} from './review.js'
 
 export type Catalog = Record<string, unknown>
 /** Evidence for translators, never part of message identity. */
 export interface MessageContext {
+  role?: string
+  identity?: string
   file: string
   line?: number
   meaning?: string
@@ -26,6 +36,9 @@ export interface CatalogFiles {
   validateTranslation?: (source: unknown, translation: unknown) => void
 }
 export interface Change {
+  memory?: Suggestion
+  terms?: Glossary
+  roles?: string[]
   key: string
   status: 'added' | 'changed' | 'removed' | 'missing' | 'stale' | 'unchanged'
   contexts?: MessageContext[]
@@ -44,7 +57,7 @@ export function diff(
   source: Catalog,
   translations: Record<string, Catalog>,
   previous?: Catalog,
-  options: { contexts?: Contexts; key?: string } = {},
+  options: ReviewOptions & { contexts?: Contexts; key?: string; ambiguities?: boolean } = {},
 ): Change[] {
   const locales = Object.entries(translations)
   const keys = new Set([...Object.keys(source), ...Object.keys(previous ?? {})])
@@ -53,8 +66,15 @@ export function diff(
     throw new Error('Unknown message key: ' + options.key)
   const changes: Change[] = []
   for (const key of [...keys].sort()) {
-    if (options.key !== undefined && key !== options.key) continue
+    if (!options.memory && options.key !== undefined && key !== options.key) continue
     const current = Object.hasOwn(source, key)
+    const contexts =
+      options.contexts && Object.hasOwn(options.contexts, key) ? options.contexts[key] : undefined
+    if (
+      options.ambiguities &&
+      (!current || typeof source[key] !== 'string' || roles(contexts).length < 2)
+    )
+      continue
     const before = previous !== undefined && Object.hasOwn(previous, key)
     const existing = locales.filter(([, target]) => Object.hasOwn(target, key))
     const missing = current
@@ -67,10 +87,8 @@ export function diff(
     else if (previous && !before) status = 'added'
     else if (before && !isDeepStrictEqual(previous[key], source[key])) status = 'changed'
     else if (missing.length) status = 'missing'
-    else if (options.key !== undefined) status = 'unchanged'
+    else if (options.key === key || options.ambiguities) status = 'unchanged'
     else continue
-    const contexts =
-      options.contexts && Object.hasOwn(options.contexts, key) ? options.contexts[key] : undefined
     changes.push({
       key,
       status,
@@ -81,10 +99,16 @@ export function diff(
       missing,
     })
   }
-  return changes
+  // Rank against the full diff so narrowing the output cannot hide a competing match.
+  if (options.memory && !options.ambiguities)
+    suggest(changes, source, translations, options.contexts)
+  const selected =
+    options.key === undefined ? changes : changes.filter((c) => c.key === options.key)
+  return annotate(selected, translations, options)
 }
 
-export interface DiffOptions {
+export interface DiffOptions extends ReviewOptions {
+  ambiguities?: boolean
   base?: string
   source?: string
   snapshot?: string
@@ -144,6 +168,8 @@ export function readSource(files: CatalogFiles, root: string, options: DiffOptio
           (entry) =>
             entry &&
             typeof entry.file === 'string' &&
+            (entry.role === undefined || typeof entry.role === 'string') &&
+            (entry.identity === undefined || typeof entry.identity === 'string') &&
             (entry.nearby === undefined ||
               (Array.isArray(entry.nearby) &&
                 entry.nearby.every((s: unknown) => typeof s === 'string'))),
@@ -164,12 +190,17 @@ export function diffFiles(files: CatalogFiles, root: string, options: DiffOption
     load(files, path),
   ])
   const { source, contexts } = readSource(files, root, options)
+  if (options.ambiguities && !contexts)
+    throw new Error('Use --snapshot with role annotations to review ambiguities')
   return diff(
     source,
     Object.fromEntries(targets),
     options.base ? load(files, options.base) : undefined,
     {
       contexts,
+      memory: options.memory,
+      glossary: options.glossary,
+      ambiguities: options.ambiguities,
       key: options.key,
     },
   )
