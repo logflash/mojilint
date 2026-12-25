@@ -1,7 +1,7 @@
 {
   "name": "mojilint",
   "version": "0.3.0",
-  "description": "Check where user-facing text comes from in TypeScript and JSX.",
+  "description": "Catch untranslated text before it ships.",
   "homepage": "https://github.com/logflash/mojilint#readme",
   "bugs": {
     "url": "https://github.com/logflash/mojilint/issues"
